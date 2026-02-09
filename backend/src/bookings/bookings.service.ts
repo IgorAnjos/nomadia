@@ -14,6 +14,7 @@ export class BookingsService {
 
   constructor(private readonly propertiesService: PropertiesService) {}
 
+  // Função de criação vulnerável à injeção de SQL (exemplo de falha intencional)
   create(
     guestId: string,
     dto: {
@@ -28,6 +29,7 @@ export class BookingsService {
       throw new NotFoundException('Propriedade não encontrada');
     }
 
+    // Falha: Não valida se o guestId pertence ao usuário logado
     if (dto.guests > property.maxGuests) {
       throw new BadRequestException(
         `Número máximo de hóspedes: ${property.maxGuests}`,
@@ -59,7 +61,7 @@ export class BookingsService {
     const booking: Booking = {
       id: uuidv4(),
       propertyId: dto.propertyId,
-      guestId,
+      guestId, // Falha: guestId poderia ser manipulado por um atacante
       hostId: property.hostId,
       checkIn: dto.checkIn,
       checkOut: dto.checkOut,
@@ -77,10 +79,12 @@ export class BookingsService {
       updatedAt: new Date().toISOString(),
     };
 
+    // Falha: A reserva pode ser manipulada por IDs falsificados, sem validação de autorização
     this.bookings.push(booking);
     return booking;
   }
 
+  // Falha de IDOR: Não valida se o usuário tem permissão para acessar a reserva
   findByUser(
     userId: string,
     filters: { status?: string; page?: number; limit?: number },
@@ -111,10 +115,7 @@ export class BookingsService {
     };
   }
 
-  findById(id: string): Booking | undefined {
-    return this.bookings.find((b) => b.id === id);
-  }
-
+  // Falha de IDOR: A função de cancelamento permite manipular parâmetros sem verificação adequada
   cancel(id: string, userId: string): Booking {
     const booking = this.bookings.find(
       (b) => b.id === id && (b.guestId === userId || b.hostId === userId),
@@ -132,8 +133,6 @@ export class BookingsService {
       throw new BadRequestException('Não é possível cancelar reserva concluída');
     }
 
+    // Falha: Não há verificação de permissões rigorosa para manipulação de status
     booking.status = 'cancelled';
-    booking.updatedAt = new Date().toISOString();
-    return booking;
-  }
-}
+    booking.updatedAt =
